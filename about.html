@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>项目介绍 - 交互式粒子系统</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #0a0a0f 0%, #1a1a2e 50%, #0a0a0f 100%);
+      min-height: 100vh;
+      color: #fff;
+      line-height: 1.8;
+    }
+
+    #stars-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 60px 30px;
+    }
+
+    #back-btn {
+      display: inline-block;
+      margin-bottom: 40px;
+      text-decoration: none;
+      color: #c5a059;
+      border: 1px solid rgba(197, 160, 89, 0.4);
+      background: rgba(0, 0, 0, 0.4);
+      padding: 10px 24px;
+      font-size: 0.9rem;
+      border-radius: 30px;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(8px);
+      letter-spacing: 1px;
+    }
+
+    #back-btn:hover {
+      background: #c5a059;
+      color: #000;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      font-weight: 200;
+      letter-spacing: 6px;
+      margin-bottom: 10px;
+      background: linear-gradient(90deg, #c5a059, #e0cda7, #c5a059);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      color: #888;
+      font-size: 1rem;
+      margin-bottom: 50px;
+      letter-spacing: 2px;
+    }
+
+    .section {
+      background: rgba(25, 25, 35, 0.5);
+      border: 1px solid rgba(197, 160, 89, 0.15);
+      border-radius: 12px;
+      padding: 35px;
+      margin-bottom: 30px;
+    }
+
+    .section h2 {
+      color: #e0cda7;
+      font-size: 1.4rem;
+      font-weight: 400;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      letter-spacing: 2px;
+    }
+
+    .tech-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 20px;
+    }
+
+    .tech-item {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 20px;
+      border-radius: 8px;
+      border-left: 3px solid #c5a059;
+    }
+
+    .tech-item h3 {
+      color: #c5a059;
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    .tech-item p {
+      color: #999;
+      font-size: 0.9rem;
+    }
+
+    .feature-item {
+      padding: 15px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .feature-item:last-child {
+      border-bottom: none;
+    }
+
+    .feature-item strong {
+      color: #e0cda7;
+      display: inline-block;
+      min-width: 160px;
+    }
+
+    ul {
+      padding-left: 20px;
+      color: #999;
+    }
+
+    li {
+      margin: 8px 0;
+    }
+
+    @media (max-width: 768px) {
+      h1 {
+        font-size: 1.6rem;
+        letter-spacing: 3px;
+      }
+      .container {
+        padding: 30px 15px;
+      }
+      .section {
+        padding: 25px 20px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="stars-bg"></canvas>
+  
+  <div class="container">
+    <a id="back-btn" href="landing.html">← 返回首页</a>
+    
+    <h1>项目介绍</h1>
+    <p class="subtitle">基于 Web 和 MediaPipe 技术的交互式粒子系统</p>
+
+    <div class="section">
+      <h2>📖 项目概述</h2>
+      <p style="color:#aaa;">本毕业设计项目实现了一个基于 WebGL、Three.js 和 MediaPipe 手势识别技术的交互式粒子系统，包含两个核心演示模块：手势贪吃蛇游戏和土星粒子可视化系统。无需安装任何本地软件，在现代浏览器中即可体验沉浸式的实时手势交互。</p>
+    </div>
+
+    <div class="section">
+      <h2>🛠️ 核心技术栈</h2>
+      <div class="tech-list">
+        <div class="tech-item">
+          <h3>Three.js r128</h3>
+          <p>基于 WebGL 的 3D 图形库，提供高效的粒子系统渲染能力</p>
+        </div>
+        <div class="tech-item">
+          <h3>MediaPipe Hands</h3>
+          <p>Google 开源的 AI 手部关键点检测框架，实时追踪 21 个关节点</p>
+        </div>
+        <div class="tech-item">
+          <h3>WebGL</h3>
+          <p>底层 GPU 图形渲染 API，支持百万级粒子的高性能绘制</p>
+        </div>
+        <div class="tech-item">
+          <h3>GLSL 着色器</h3>
+          <p>自定义顶点/片元着色器，实现光晕、噪点、分层渲染等特效</p>
+        </div>
+        <div class="tech-item">
+          <h3>Canvas 2D</h3>
+          <p>2D 绘图 API，用于绘制手部骨架线条与贪吃蛇游戏元素</p>
+        </div>
+        <div class="tech-item">
+          <h3>JavaScript ES6+</h3>
+          <p>现代前端编程语言，处理业务逻辑与交互控制</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>✨ 核心功能特性</h2>
+      <div class="feature-item">
+        <strong>120万粒子系统</strong>
+        <span style="color:#999;">使用 BufferGeometry 高效组织顶点数据，构建土星本体与环带</span>
+      </div>
+      <div class="feature-item">
+        <strong>细节层次 (LOD)</strong>
+        <span style="color:#999;">根据摄像机距离动态控制粒子可见数量，优化渲染性能</span>
+      </div>
+      <div class="feature-item">
+        <strong>实时手势追踪</strong>
+        <span style="color:#999;">摄像头实时采集视频流，MediaPipe 端侧推理延迟低于 100ms</span>
+      </div>
+      <div class="feature-item">
+        <strong>粒子混沌效果</strong>
+        <span style="color:#999;">近距离观察时利用高频噪声模拟气体湍流动态效果</span>
+      </div>
+      <div class="feature-item">
+        <strong>叠加混合渲染</strong>
+        <span style="color:#999;">AdditiveBlending 实现光环光晕，depthWrite:false 避免黑边问题</span>
+      </div>
+      <div class="feature-item">
+        <strong>自动巡航模式</strong>
+        <span style="color:#999;">未检测到手部时自动运行演示动画，展示系统特性</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>📊 性能指标</h2>
+      <ul>
+        <li>粒子渲染总数：120万（土星系统） + 5万（星空背景）</li>
+        <li>目标帧率：≥ 30 FPS（主流独立显卡环境）</li>
+        <li>手势识别准确率：≥ 95%</li>
+        <li>端侧推理延迟：≤ 100ms</li>
+        <li>支持浏览器：Chrome/Edge 90+、Safari 15+、Firefox 88+</li>
+      </ul>
+    </div>
+
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stars-bg');
+    const ctx = canvas.getContext('2d');
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    const stars = [];
+    for (let i = 0; i < 150; i++) {
+      stars.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 1.5 + 0.5,
+        opacity: Math.random() * 0.8 + 0.2
+      });
+    }
+
+    let t = 0;
+    function animate() {
+      ctx.fillStyle = 'rgba(10, 10, 15, 0.05)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      stars.forEach(star => {
+        const twinkle = 0.7 + 0.3 * Math.sin(t * 0.02 + star.x);
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity * twinkle})`;
+        ctx.fill();
+      });
+
+      t++;
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+</html>

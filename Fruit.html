@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>手势切水果 - AI Gesture Slicer</title>
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- MediaPipe Hands -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #1a1a1a;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* UI Overlay */
+    #ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .score-board {
+      padding: 20px;
+      font-size: 40px;
+      font-weight: bold;
+      color: white;
+      text-shadow: 0 0 10px #ff00de;
+      font-family: monospace;
+    }
+
+    .center-msg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      color: white;
+      text-shadow: 0 4px 10px rgba(0, 0, 0, 0.8);
+      transition: opacity 0.5s;
+    }
+
+    .center-msg h1 {
+      font-size: 3rem;
+      margin: 0 0 10px 0;
+      background: linear-gradient(to right, #ffeb3b, #ff9800);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .center-msg p {
+      font-size: 1.2rem;
+      opacity: 0.9;
+    }
+
+    /* Camera Debug View */
+    #cam-preview {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      width: 200px;
+      height: 150px;
+      background: rgba(0, 0, 0, 0.5);
+      border: 2px solid #333;
+      border-radius: 10px;
+      overflow: hidden;
+      z-index: 20;
+      transform: scaleX(-1);
+      /* Mirror the preview */
+    }
+
+    #input_video {
+      display: none;
+    }
+
+    #debug_canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Loading Spinner */
+    #loader {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: white;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 5px solid #333;
+      border-top: 5px solid #00ff88;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 20px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Loading Screen -->
+  <div id="loader">
+    <div class="spinner"></div>
+    <h2 style="font-size:1.25rem;">正在初始化 AI 模型...</h2>
+    <p style="font-size:0.875rem;color:#9ca3af;margin-top:0.5rem;">首次加载可能需要几秒钟，请允许摄像头权限。</p>
+  </div>
+
+  <!-- UI Layer -->
+  <div id="ui-layer">
+    <div class="score-board">SCORE: <span id="score-el">0</span></div>
+    <div id="game-msg" class="center-msg">
+      <h1>手势切水果</h1>
+      <p>伸出食指，像光剑一样挥动</p>
+      <p style="color:#fde047;margin-top:1rem;font-size:0.875rem;animation:pulse 2s infinite;">切碎屏幕中央的星星开始游戏</p>
+    </div>
+  </div>
+
+  <!-- Main 3D Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Camera Debug -->
+  <div id="cam-preview">
+    <canvas id="debug_canvas"></canvas>
+  </div>
+  <video id="input_video"></video>
+
+  <script>
+    /**
+     * AUDIO SYSTEM (Web Audio API - No external assets)
+     */
+    class SoundManager {
+      constructor() {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.3; // Prevent ear damage
+        this.masterGain.connect(this.ctx.destination);
+      }
+
+      playSlice() {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        // Random pitch for variety
+        osc.frequency.setValueAtTime(800 + Math.random() * 400, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.15);
+
+        gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.2);
+      }
+
+      playExplosion() {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+
+        // 复用预生成的噪声 Buffer，避免每次爆炸都重新分配
+        if (!this._explosionBuffer) {
+          const bufferSize = this.ctx.sampleRate * 0.5;
+          this._explosionBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = this._explosionBuffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this._explosionBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1000, this.ctx.currentTime);
+        filter.frequency.linearRampToValueAtTime(100, this.ctx.currentTime + 0.3);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(1, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start();
+      }
+
+      playStart() {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(880, this.ctx.currentTime + 0.5);
+
+        gain.gain.setValueAtTime(0, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(1, this.ctx.currentTime + 0.1);
+        gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 1.0);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 1.0);
+      }
+    }
+
+    /**
+     * ASSET GENERATION (Procedural Textures)
+     */
+    function createEmojiTexture(emoji, bgColor = '#ffffff') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      // Background circle
+      ctx.beginPath();
+      ctx.arc(64, 64, 60, 0, Math.PI * 2);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Emoji
+      ctx.font = '80px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, 64, 68); // slight y offset
+
+      const texture = new THREE.CanvasTexture(canvas);
+      return texture;
+    }
+
+    /**
+     * MAIN GAME CLASS
+     */
+    class Game {
+      constructor() {
+        this.state = 'MENU'; // MENU, PLAYING, GAMEOVER
+        this.score = 0;
+        this.objects = []; // Fruits, bombs, star
+        this.particles = [];
+        this.bladeTrail = [];
+        this.bladeWidth = 0.5;
+        this.bladeColor = new THREE.Color(0x00ff88);
+        this.fingerPos = new THREE.Vector3(0, 0, 0);
+        this.hasHand = false;
+        this.bladeSpeed = 0;
+
+        // 预分配临时向量，避免每帧 GC
+        this._tempDir = new THREE.Vector3();
+        this._tempPerp = new THREE.Vector3();
+        this._explosionBuffer = null; // 延迟初始化
+
+        this.sound = new SoundManager();
+        this.initThree();
+        this.initMediaPipe();
+
+        this.emojiList = ['😎', '😲', '😈', '🤡', '👽', '🤖', '🐱', '🐵'];
+        this.materials = this.emojiList.map(e => new THREE.MeshBasicMaterial({
+          map: createEmojiTexture(e),
+          transparent: true
+        }));
+
+        // Start Loop (用 bind 绑定 this，避免每帧创建闭包)
+        this.animate = this.animate.bind(this);
+        this.animate();
+
+        // Listeners
+        window.addEventListener('resize', () => this.onResize());
+      }
+
+      initThree() {
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+        this.camera.position.z = 15;
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        this.scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(5, 10, 7);
+        this.scene.add(dirLight);
+
+        // Blade Mesh (Dynamic Ribbon)
+        // Using a strip of triangles to simulate a trail
+        const trailLen = 20;
+        this.trailGeo = new THREE.BufferGeometry();
+        this.trailPositions = new Float32Array(trailLen * 3 * 2); // 2 points per segment
+        this.trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3));
+
+        const trailMat = new THREE.MeshBasicMaterial({
+          color: 0x00ffff,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          opacity: 0.8
+        });
+        this.bladeMesh = new THREE.Mesh(this.trailGeo, trailMat);
+        this.scene.add(this.bladeMesh);
+
+        // Initialize trail array
+        for (let i = 0; i < trailLen; i++) this.bladeTrail.push(new THREE.Vector3(0, 0, 0));
+
+        // Start Star
+        this.createStartStar();
+      }
+
+      createStartStar() {
+        const geo = new THREE.IcosahedronGeometry(1.5, 0);
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0xffd700,
+          emissive: 0xff4400,
+          emissiveIntensity: 0.5,
+          roughness: 0.2,
+          metalness: 0.8,
+          wireframe: false
+        });
+        this.startStar = new THREE.Mesh(geo, mat);
+        this.startStar.userData = { type: 'STAR', rotSpeed: 0.02 };
+        this.scene.add(this.startStar);
+      }
+
+      initMediaPipe() {
+        const videoElement = document.getElementById('input_video');
+        const debugCanvas = document.getElementById('debug_canvas');
+        const debugCtx = debugCanvas.getContext('2d');
+
+        const hands = new Hands({
+          locateFile: (file) => {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+          }
+        });
+
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults((results) => {
+          // Hide Loader once we have results
+          document.getElementById('loader').style.display = 'none';
+
+          // Draw Debug View
+          debugCtx.save();
+          debugCtx.clearRect(0, 0, debugCanvas.width, debugCanvas.height);
+          debugCtx.drawImage(results.image, 0, 0, debugCanvas.width, debugCanvas.height);
+
+          if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            this.hasHand = true;
+            const landmarks = results.multiHandLandmarks[0];
+
+            // Draw skeleton
+            drawConnectors(debugCtx, landmarks, HAND_CONNECTIONS, { color: '#00FF00', lineWidth: 2 });
+            drawLandmarks(debugCtx, landmarks, { color: '#FF0000', lineWidth: 1 });
+
+            // Get Index Finger Tip (Index 8)
+            const indexTip = landmarks[8];
+
+            // Map to 3D World Coordinates
+            // MediaPipe: x (0-1), y(0-1). 
+            // ThreeJS: x (-width/2 to width/2), y (height/2 to -height/2)
+
+            // Note: We mirror X because video is usually mirrored for user interaction
+            const vector = new THREE.Vector3(
+              -(indexTip.x - 0.5) * 25, // Scale factor based on FOV/Depth
+              -(indexTip.y - 0.5) * 18,
+              0
+            );
+
+            // Smooth movement (Lerp)
+            this.fingerPos.lerp(vector, 0.5);
+
+          } else {
+            this.hasHand = false;
+          }
+          debugCtx.restore();
+        });
+
+        const camera = new Camera(videoElement, {
+          onFrame: async () => {
+            await hands.send({ image: videoElement });
+          },
+          width: 640,
+          height: 480
+        });
+        camera.start();
+      }
+
+      spawnFruit() {
+        // Randomly pick an emoji material
+        const mat = this.materials[Math.floor(Math.random() * this.materials.length)];
+        const geo = new THREE.CircleGeometry(1.2, 32);
+        const mesh = new THREE.Mesh(geo, mat);
+
+        // Spawn at bottom
+        const x = (Math.random() - 0.5) * 15;
+        mesh.position.set(x, -10, 0);
+
+        // Physics data
+        mesh.userData = {
+          velocity: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.2, 0),
+          rotSpeed: (Math.random() - 0.5) * 0.2,
+          type: 'FRUIT'
+        };
+
+        this.scene.add(mesh);
+        this.objects.push(mesh);
+      }
+
+      createExplosion(pos, color) {
+        // Simple particle system
+        const count = 15;
+        const geo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+        const mat = new THREE.MeshBasicMaterial({ color: color });
+
+        for (let i = 0; i < count; i++) {
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.copy(pos);
+          mesh.userData = {
+            velocity: new THREE.Vector3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8),
+            life: 1.0
+          };
+          this.scene.add(mesh);
+          this.particles.push(mesh);
+        }
+      }
+
+      updateTrail() {
+        // Shift history
+        this.bladeTrail.pop();
+        this.bladeTrail.unshift(this.fingerPos.clone());
+
+        // Update Geometry
+        const positions = this.trailGeo.attributes.position.array;
+        const dir = this._tempDir;
+        const perp = this._tempPerp;
+
+        for (let i = 0; i < this.bladeTrail.length - 1; i++) {
+          const curr = this.bladeTrail[i];
+          const next = this.bladeTrail[i + 1];
+
+          // 复用预分配的临时向量
+          dir.subVectors(next, curr).normalize();
+          perp.set(-dir.y, dir.x, 0).multiplyScalar(0.3);
+
+          // Point A
+          positions[i * 6] = curr.x + perp.x;
+          positions[i * 6 + 1] = curr.y + perp.y;
+          positions[i * 6 + 2] = 0;
+
+          // Point B
+          positions[i * 6 + 3] = curr.x - perp.x;
+          positions[i * 6 + 4] = curr.y - perp.y;
+          positions[i * 6 + 5] = 0;
+        }
+
+        this.trailGeo.attributes.position.needsUpdate = true;
+
+        // Calculate velocity based on trail tip
+        if (this.bladeTrail.length > 2) {
+          const dist = this.bladeTrail[0].distanceTo(this.bladeTrail[1]);
+          this.bladeSpeed = dist; // Per frame
+        }
+      }
+
+      startGame() {
+        this.state = 'PLAYING';
+        this.score = 0;
+        document.getElementById('score-el').innerText = this.score;
+        document.getElementById('game-msg').style.opacity = 0;
+
+        // Remove Start Star
+        if (this.startStar) {
+          this.createExplosion(this.startStar.position, 0xffd700);
+          this.scene.remove(this.startStar);
+          this.startStar = null;
+        }
+
+        this.sound.playStart();
+
+        // Spawner loop (先清除旧的防止叠加)
+        if (this.spawner) clearInterval(this.spawner);
+        this.spawner = setInterval(() => {
+          if (this.state === 'PLAYING') this.spawnFruit();
+        }, 800);
+      }
+
+      checkCollisions() {
+        // We check if the tip of the blade (fingerPos) is inside any object
+        // And if the blade speed is sufficient to "cut"
+
+        // Threshold for cutting speed
+        if (this.bladeSpeed < 0.1) return;
+
+        // Start Node Check
+        if (this.state === 'MENU' && this.startStar) {
+          if (this.fingerPos.distanceTo(this.startStar.position) < 2.0) {
+            this.startGame();
+          }
+        }
+
+        // Fruit Check
+        for (let i = this.objects.length - 1; i >= 0; i--) {
+          const obj = this.objects[i];
+          const dist = this.fingerPos.distanceTo(obj.position);
+
+          if (dist < 1.5) { // Hit radius
+            // Cut!
+            this.sound.playSlice();
+            this.createExplosion(obj.position, 0xffff00);
+            this.scene.remove(obj);
+            this.objects.splice(i, 1);
+
+            // Score
+            this.score += 10;
+            document.getElementById('score-el').innerText = this.score;
+
+            // Animate score pop (optional via DOM but keeping it simple)
+          }
+        }
+      }
+
+      updateObjects() {
+        // Rotate Start Star
+        if (this.startStar) {
+          this.startStar.rotation.x += 0.01;
+          this.startStar.rotation.y += 0.02;
+        }
+
+        // Update Fruits
+        for (let i = this.objects.length - 1; i >= 0; i--) {
+          const obj = this.objects[i];
+          obj.position.add(obj.userData.velocity);
+          obj.rotation.z += obj.userData.rotSpeed;
+          obj.userData.velocity.y -= 0.01; // Gravity
+
+          // Remove if below screen
+          if (obj.position.y < -15) {
+            this.scene.remove(obj);
+            this.objects.splice(i, 1);
+          }
+        }
+
+        // Update Particles
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.position.add(p.userData.velocity);
+          p.userData.life -= 0.03;
+          p.scale.setScalar(p.userData.life);
+
+          if (p.userData.life <= 0) {
+            this.scene.remove(p);
+            this.particles.splice(i, 1);
+          }
+        }
+      }
+
+      animate() {
+        requestAnimationFrame(this.animate);
+
+        this.updateTrail();
+        if (this.hasHand) {
+          this.checkCollisions();
+        }
+        this.updateObjects();
+
+        this.renderer.render(this.scene, this.camera);
+      }
+
+      onResize() {
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+    }
+
+    // Start Application
+    window.onload = () => {
+      const game = new Game();
+    };
+
+  </script>
+</body>
+
+</html>

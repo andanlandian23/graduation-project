@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>手势贪吃蛇 - 极致丝滑 Pro</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #0d0d0d;
+      font-family: sans-serif;
+    }
+
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .mirrored {
+      transform: scaleX(-1);
+    }
+
+    video {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.2;
+      z-index: 1;
+    }
+
+    canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 10;
+    }
+
+    #ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #score-board {
+      position: absolute;
+      top: 30px;
+      left: 30px;
+      color: #fff;
+      font-size: 32px;
+      font-weight: 900;
+      background: rgba(0, 0, 0, 0.6);
+      padding: 12px 28px;
+      border-radius: 50px;
+      border: 2px solid #00E676;
+      box-shadow: 0 0 20px rgba(0, 230, 118, 0.3);
+    }
+
+    #loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #00E676;
+      font-size: 22px;
+      font-weight: bold;
+      background: rgba(0, 0, 0, 0.85);
+      padding: 30px 50px;
+      border-radius: 16px;
+      border: 1px solid #333;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="container">
+    <video id="video" class="mirrored" autoplay playsinline></video>
+    <canvas id="canvas" class="mirrored"></canvas>
+    <div id="ui-layer">
+      <div id="score-board">SCORE: <span id="score">0</span></div>
+      <div id="loading">✨ 正在加载物理引擎与视觉网络...</div>
+    </div>
+  </div>
+
+  <script>
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const scoreElement = document.getElementById('score');
+    const loadingElement = document.getElementById('loading');
+
+    // --- 极致丝滑：物理与视觉参数 ---
+    let score = 0;
+    let snakeTrail = [];
+    let targetLength = 35;       // 目标长度
+    const baseRadius = 15;       // 蛇身基础半径
+
+    // 物理平滑追踪器：分离指尖原始坐标与物理蛇头
+    let fingerPos = { x: 0, y: 0 };
+    let physicsHead = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const lerpFactor = 0.25;     // 阻尼系数：0.1极柔顺但延迟大，0.5极灵敏但易抖动
+
+    let apple = { x: 0, y: 0, radius: 20 };
+    let canvasW = window.innerWidth;
+    let canvasH = window.innerHeight;
+
+    function spawnApple() {
+      apple.x = 0.2 + Math.random() * 0.6;
+      apple.y = 0.2 + Math.random() * 0.6;
+    }
+
+    // --- 核心渲染引擎 ---
+    function renderFrame() {
+      canvasCtx.clearRect(0, 0, canvasW, canvasH);
+
+      // 1. 执行物理平滑插值 (Exponential Smoothing)
+      if (fingerPos.x !== 0) {
+        physicsHead.x += (fingerPos.x - physicsHead.x) * lerpFactor;
+        physicsHead.y += (fingerPos.y - physicsHead.y) * lerpFactor;
+
+        snakeTrail.unshift({ x: physicsHead.x, y: physicsHead.y });
+        while (snakeTrail.length > targetLength) snakeTrail.pop();
+      }
+
+      // 2. 绘制超平滑贝塞尔蛇身
+      if (snakeTrail.length > 2) {
+        canvasCtx.save();
+        canvasCtx.lineCap = 'round';
+        canvasCtx.lineJoin = 'round';
+        canvasCtx.lineWidth = baseRadius * 2;
+        canvasCtx.shadowBlur = 15;
+        canvasCtx.shadowColor = 'rgba(0, 230, 118, 0.5)';
+
+        const gradient = canvasCtx.createLinearGradient(
+          snakeTrail[0].x, snakeTrail[0].y,
+          snakeTrail[snakeTrail.length - 1].x, snakeTrail[snakeTrail.length - 1].y
+        );
+        gradient.addColorStop(0, '#00FF88'); // 荧光绿
+        gradient.addColorStop(0.5, '#00B0FF');// 动感蓝过渡
+        gradient.addColorStop(1, '#003311'); // 深邃尾部
+        canvasCtx.strokeStyle = gradient;
+
+        canvasCtx.beginPath();
+        canvasCtx.moveTo(snakeTrail[0].x, snakeTrail[0].y);
+
+        // 使用二次贝塞尔曲线计算历史轨迹中点，彻底消除棱角
+        for (let i = 1; i < snakeTrail.length - 1; i++) {
+          const xc = (snakeTrail[i].x + snakeTrail[i + 1].x) / 2;
+          const yc = (snakeTrail[i].y + snakeTrail[i + 1].y) / 2;
+          canvasCtx.quadraticCurveTo(snakeTrail[i].x, snakeTrail[i].y, xc, yc);
+        }
+        canvasCtx.stroke();
+        canvasCtx.restore();
+
+        // 绘制物理高光头部
+        canvasCtx.beginPath();
+        canvasCtx.arc(physicsHead.x, physicsHead.y, baseRadius - 2, 0, Math.PI * 2);
+        canvasCtx.fillStyle = '#FFFFFF';
+        canvasCtx.fill();
+      }
+
+      // 3. 碰撞检测与苹果渲染
+      const absAppleX = apple.x * canvasW;
+      const absAppleY = apple.y * canvasH;
+
+      if (fingerPos.x !== 0) {
+        const dist = Math.hypot(physicsHead.x - absAppleX, physicsHead.y - absAppleY);
+        if (dist < (baseRadius + apple.radius)) {
+          score += 10;
+          scoreElement.innerText = score;
+          targetLength += 5; // 身体弹性增长
+          spawnApple();
+        }
+      }
+
+      // 动感呼吸苹果
+      const pulse = Math.sin(Date.now() * 0.005) * 3;
+      canvasCtx.save();
+      canvasCtx.shadowBlur = 25;
+      canvasCtx.shadowColor = '#FF0055';
+      canvasCtx.beginPath();
+      canvasCtx.arc(absAppleX, absAppleY, apple.radius + pulse, 0, Math.PI * 2);
+      canvasCtx.fillStyle = '#FF0055';
+      canvasCtx.fill();
+      canvasCtx.lineWidth = 4;
+      canvasCtx.strokeStyle = '#FF88AA';
+      canvasCtx.stroke();
+      canvasCtx.restore();
+    }
+
+    // --- AI 视觉管道 ---
+    function onResults(results) {
+      if (loadingElement.style.display !== 'none') loadingElement.style.display = 'none';
+
+      if (canvasW !== canvasElement.width) {
+        canvasW = canvasElement.width = videoElement.videoWidth;
+        canvasH = canvasElement.height = videoElement.videoHeight;
+      }
+
+      // 提取指尖坐标并移交物理引擎
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        // 渲染极简骨架线辅助视觉定位
+        drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, { color: 'rgba(0,176,255,0.3)', lineWidth: 3 });
+        drawLandmarks(canvasCtx, landmarks, { color: '#00E676', lineWidth: 1, radius: 3 });
+
+        fingerPos.x = landmarks[8].x * canvasW;
+        fingerPos.y = landmarks[8].y * canvasH;
+      } else {
+        // 丢失目标时保持最后位置缓慢减速
+      }
+
+      renderFrame();
+    }
+
+    const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+    hands.onResults(onResults);
+
+    new Camera(videoElement, { onFrame: async () => await hands.send({ image: videoElement }), width: 1280, height: 720 }).start();
+    spawnApple();
+  </script>
+</body>
+
+</html>

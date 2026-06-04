@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>基于Web和MediaPipe的交互式粒子系统</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #0a0a0f 0%, #1a1a2e 50%, #0a0a0f 100%);
+      min-height: 100vh;
+      color: #fff;
+      overflow-x: hidden;
+    }
+
+    #stars-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 60px 20px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 80px;
+    }
+
+    .title {
+      font-size: 3rem;
+      font-weight: 200;
+      letter-spacing: 8px;
+      margin-bottom: 20px;
+      background: linear-gradient(90deg, #c5a059, #e0cda7, #c5a059);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      font-size: 1.1rem;
+      color: #888;
+      letter-spacing: 2px;
+      line-height: 1.8;
+    }
+
+    .cards-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 40px;
+    }
+
+    .card {
+      background: rgba(25, 25, 35, 0.6);
+      border: 1px solid rgba(197, 160, 89, 0.2);
+      border-radius: 12px;
+      padding: 40px;
+      transition: all 0.4s ease;
+      cursor: pointer;
+      text-decoration: none;
+      display: block;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(197, 160, 89, 0.05), transparent);
+      transition: left 0.5s ease;
+    }
+
+    .card:hover::before {
+      left: 100%;
+    }
+
+    .card:hover {
+      transform: translateY(-10px);
+      border-color: rgba(197, 160, 89, 0.5);
+      box-shadow: 0 20px 60px rgba(197, 160, 89, 0.15);
+    }
+
+    .card-icon {
+      font-size: 4rem;
+      margin-bottom: 25px;
+      display: block;
+    }
+
+    .card h2 {
+      font-size: 1.6rem;
+      color: #e0cda7;
+      margin-bottom: 15px;
+      font-weight: 400;
+      letter-spacing: 2px;
+    }
+
+    .card p {
+      color: #999;
+      line-height: 1.8;
+      font-size: 0.95rem;
+    }
+
+    .card .features {
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .card .features span {
+      display: inline-block;
+      background: rgba(197, 160, 89, 0.1);
+      color: #c5a059;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      margin: 5px 8px 5px 0;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 100px;
+      padding-top: 40px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      color: #555;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 768px) {
+      .title {
+        font-size: 1.8rem;
+        letter-spacing: 4px;
+      }
+
+      .cards-container {
+        grid-template-columns: 1fr;
+      }
+
+      .container {
+        padding: 30px 15px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="stars-bg"></canvas>
+  
+  <div class="container">
+    <header>
+      <h1 class="title">交互式粒子系统</h1>
+      <p class="subtitle">基于 WebGL / Three.js + MediaPipe 手势识别技术</p>
+    </header>
+
+    <div class="cards-container">
+      <a href="snake.html" class="card">
+        <span class="card-icon">🐍</span>
+        <h2>手势贪吃蛇</h2>
+        <p>通过实时手部骨架追踪控制贪吃蛇游戏，移动你的食指即可控制蛇身移动，吃掉苹果获得分数。</p>
+        <div class="features">
+          <span>手部骨架绘制</span>
+          <span>实时追踪</span>
+          <span>趣味游戏</span>
+        </div>
+      </a>
+
+      <a href="星球粒子交互.html" class="card">
+        <span class="card-icon">🪐</span>
+        <h2>土星粒子可视化</h2>
+        <p>百万级粒子构建的沉浸式土星系统，通过手势缩放控制观察细节，体验真实的宇宙深空效果。</p>
+        <div class="features">
+          <span>120万粒子</span>
+          <span>WebGL着色器</span>
+          <span>沉浸式体验</span>
+        </div>
+      </a>
+
+      <a href="about.html" class="card">
+        <span class="card-icon">📚</span>
+        <h2>项目技术介绍</h2>
+        <p>详细了解本毕业设计项目的技术栈、核心特性与性能指标，探索 Web 和 MediaPipe 技术的魅力。</p>
+        <div class="features">
+          <span>技术架构</span>
+          <span>功能说明</span>
+          <span>性能指标</span>
+        </div>
+      </a>
+    </div>
+
+    <footer>
+      <p>毕业设计项目 | 基于 Web 和 MediaPipe 技术</p>
+    </footer>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('stars-bg');
+    const ctx = canvas.getContext('2d');
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    const stars = [];
+    for (let i = 0; i < 200; i++) {
+      stars.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 1.5 + 0.5,
+        opacity: Math.random() * 0.8 + 0.2
+      });
+    }
+
+    let t = 0;
+    function animate() {
+      ctx.fillStyle = 'rgba(10, 10, 15, 0.05)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      stars.forEach(star => {
+        const twinkle = 0.7 + 0.3 * Math.sin(t * 0.02 + star.x);
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity * twinkle})`;
+        ctx.fill();
+      });
+
+      t++;
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+
+</html>
